@@ -1,1 +1,48 @@
 
+name: Build UCLEAN Windows Installer
+
+on: [workflow_dispatch, push]
+
+jobs:
+  build-windows-exe:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Install WiX Toolset
+        shell: pwsh
+        run: choco install wixtoolset --yes --no-progress
+
+      - name: Build application
+        run: mvn -B clean package
+
+      - name: Package Windows installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          jpackage `
+            --type exe `
+            --name "UCLEAN-Billing" `
+            --input target `
+            --main-jar "uclean-billing-1.0.0.jar" `
+            --main-class "com.uclean.billing.Main" `
+            --dest dist `
+            --win-menu `
+            --win-shortcut
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: UCLEAN-Windows-Installer
+          path: dist/*.exe
+          if-no-files-found: error
+
