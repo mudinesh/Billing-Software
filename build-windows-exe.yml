@@ -1,0 +1,59 @@
+name: Build UCLEAN Windows Installer
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build-windows-exe:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Install WiX Toolset
+        shell: pwsh
+        run: choco install wixtoolset --yes --no-progress
+
+      - name: Build application and copy runtime dependencies
+        shell: pwsh
+        run: |
+          mvn -B clean package dependency:copy-dependencies "-DincludeScope=runtime" "-DoutputDirectory=target/app-input"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item "target/uclean-billing-1.0.0.jar" "target/app-input/"
+
+      - name: Package Windows installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          jpackage `
+            --type exe `
+            --name "UCLEAN-Billing" `
+            --app-version "1.0.0" `
+            --vendor "Vikshara Ventures" `
+            --description "UCLEAN Laundry Billing Application" `
+            --input "target/app-input" `
+            --main-jar "uclean-billing-1.0.0.jar" `
+            --main-class "com.uclean.billing.Main" `
+            --dest "dist" `
+            --win-menu `
+            --win-shortcut `
+            --win-dir-chooser
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: UCLEAN-Windows-Installer
+          path: dist/*.exe
+          if-no-files-found: error
+          retention-days: 14
